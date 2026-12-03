@@ -1,0 +1,38 @@
+name: Checks
+
+on: [push, pull_request]
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://reviewdesk:reviewdesk@localhost:5432/reviewdesk
+      SESSION_SECRET: ci-only-session-secret-for-synthetic-data
+      SECURE_COOKIES: "0"
+      NEXT_TELEMETRY_DISABLED: "1"
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: reviewdesk
+          POSTGRES_PASSWORD: reviewdesk
+          POSTGRES_DB: reviewdesk
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reviewdesk -d reviewdesk"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run db:setup
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
